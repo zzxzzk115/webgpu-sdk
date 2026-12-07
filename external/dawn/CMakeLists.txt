@@ -52,6 +52,13 @@ if (CMAKE_GENERATOR_PLATFORM)
 		"or with the generator's default platform")
 endif()
 
+# Dawn is built for the host architecture only; a macOS build for another architecture, or a universal one, would
+# import a library that does not match it.
+if (APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES STREQUAL CMAKE_HOST_SYSTEM_PROCESSOR)
+	message(FATAL_ERROR "Dawn: the source build compiles for the host architecture "
+		"(${CMAKE_HOST_SYSTEM_PROCESSOR}); CMAKE_OSX_ARCHITECTURES='${CMAKE_OSX_ARCHITECTURES}' is not supported")
+endif()
+
 file(SHA256 "${PROJECT_SOURCE_DIR}/cmake/build_dawn.cmake" _script_hash)
 set(_stamp "dawn ${DAWN_COMMIT}\nscript ${_script_hash}\ngenerator ${CMAKE_GENERATOR}\n")
 if (MSVC)
@@ -103,6 +110,8 @@ set_target_properties(webgpu PROPERTIES
 	IMPORTED_LOCATION "${_lib}"
 	INTERFACE_INCLUDE_DIRECTORIES "${DAWN_DIST_DIR}/include"
 	INTERFACE_COMPILE_DEFINITIONS WEBGPU_BACKEND_DAWN
+	# C programs that link it need the C++ linker and runtime.
+	IMPORTED_LINK_INTERFACE_LANGUAGES CXX
 )
 # What Dawn's own targets link (src/dawn/native/CMakeLists.txt:301-304 and :582-590); d3d12.dll, dxgi.dll,
 # d3dcompiler_47.dll, vulkan-1.dll and libvulkan.so are loaded at run time. onecore_apiset limits programs to
@@ -124,8 +133,13 @@ if (_debug_lib AND EXISTS "${_debug_lib}")
 		IMPORTED_LOCATION "${_debug_lib}"
 		INTERFACE_INCLUDE_DIRECTORIES "${DAWN_DIST_DIR}/include"
 		INTERFACE_COMPILE_DEFINITIONS WEBGPU_BACKEND_DAWN
+		IMPORTED_LINK_INTERFACE_LANGUAGES CXX
 	)
 	target_link_libraries(webgpu_debug_runtime INTERFACE user32 onecore_apiset dxguid)
 endif()
 install(DIRECTORY "${DAWN_DIST_DIR}/licenses/" DESTINATION licenses/dawn)
 install(FILES "${DAWN_DIST_DIR}/SOURCES.txt" DESTINATION licenses/dawn)
+
+# Dawn is linked statically: there is no dll/so/dylib to copy next to the program.
+function(target_copy_webgpu_binaries Target)
+endfunction()
