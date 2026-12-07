@@ -65,6 +65,27 @@ if (MSVC)
 	string(APPEND _stamp "msvc debug runtime ${WEBGPU_DAWN_MSVC_DEBUG_RUNTIME}\n")
 endif()
 
+# The Dawn build is a separate configure, so it would otherwise pick the default compiler: the compiler and the C/C++
+# flags (-stdlib, sysroot, sanitizers) decide the ABI the program links against. Only values the parent has are passed.
+# Visual Studio generators choose the compiler by toolset (-T), not by path. Linker flags do not apply to a static
+# library.
+set(_toolchain_vars CMAKE_C_FLAGS CMAKE_CXX_FLAGS CMAKE_TOOLCHAIN_FILE CMAKE_OSX_SYSROOT CMAKE_OSX_DEPLOYMENT_TARGET
+	CMAKE_SYSROOT)
+if (NOT CMAKE_GENERATOR MATCHES "^Visual Studio")
+	list(APPEND _toolchain_vars CMAKE_C_COMPILER CMAKE_CXX_COMPILER)
+endif()
+set(_toolchain_args)
+foreach(_var ${_toolchain_vars})
+	if (NOT "${${_var}}" STREQUAL "")
+		list(APPEND _toolchain_args "-D${_var}=${${_var}}")
+		string(APPEND _stamp "${_var} ${${_var}}\n")
+	endif()
+endforeach()
+if (CMAKE_GENERATOR_TOOLSET)
+	list(APPEND _toolchain_args "-DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}")
+	string(APPEND _stamp "generator toolset ${CMAKE_GENERATOR_TOOLSET}\n")
+endif()
+
 set(_built_stamp)
 if (EXISTS "${DAWN_DIST_DIR}/stamp.txt")
 	file(READ "${DAWN_DIST_DIR}/stamp.txt" _built_stamp)
@@ -83,6 +104,7 @@ else()
 			"-DSTAMP_FILE=${CMAKE_BINARY_DIR}/dawn-stamp.txt"
 			"-DGENERATOR=${CMAKE_GENERATOR}"
 			"-DMSVC_DEBUG_RUNTIME=${WEBGPU_DAWN_MSVC_DEBUG_RUNTIME}"
+			${_toolchain_args}
 			-P "${PROJECT_SOURCE_DIR}/cmake/build_dawn.cmake"
 		RESULT_VARIABLE _result
 	)

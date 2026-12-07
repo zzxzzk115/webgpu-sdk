@@ -95,6 +95,9 @@ as the `webgpu` target. Dawn has no precompiled path, and no shared-library buil
   - D3D11, OpenGL, OpenGL ES and the Null backend are off.
 - **D3D12 shaders** are compiled with FXC (`d3dcompiler_47.dll`). DXC is not built, so `ShaderF16` and the other
   features that need it are unavailable on D3D12.
+- **Toolchain:** the source build uses the parent project's compiler (except with Visual Studio generators, which pass
+  the toolset `-T` instead) and C/C++ flags, and its toolchain file and sysroot settings when set. The parent's flags,
+  such as `-Werror`, also apply to Dawn. Changing any of them rebuilds Dawn.
 - **Requirements:** git, Python 3 (Dawn generates its API sources with it), CMake 3.22+, and a C++20 compiler (MSVC
   19.41 / Visual Studio 2022 17.11 or later).
 - **Build time:** on a 32-thread i9-13950HX with Ninja, about 8.5 minutes for the `/MT` library and 10 minutes for the

@@ -63,16 +63,30 @@ jobs:
           echo "lavapipe ICDs: ${icds[*]}"
           echo "VK_ICD_FILENAMES=${icds[0]}" >> "$GITHUB_ENV"
 
+      # The compiler is the default GCC 11 named by another path than the /usr/bin/c++ CMake finds itself, and the
+      # flag is a macro nothing uses, so the check below can tell whether the Dawn build received them.
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=/usr/bin/gcc-11
+          -DCMAKE_CXX_COMPILER=/usr/bin/g++-11
+          -DCMAKE_CXX_FLAGS=-DWEBGPU_SDK_PARENT_FLAGS_PROBE
           -DWEBGPU_BACKEND=DAWN
           -DWEBGPU_BUILD_FROM_SOURCE=ON
           -DWEBGPU_LINK_TYPE=STATIC
           -DWEBGPU_BUILD_GLFW3WEBGPU=ON
           -DWEBGPU_BUILD_EXAMPLES=OFF
           -DWEBGPU_BUILD_TESTS=ON
+
+      - name: Check that the Dawn build used the parent's compiler and flags
+        run: |
+          set -euo pipefail
+          cache=build/dawn-src/build-webgpu_dawn/CMakeCache.txt
+          grep -E '^CMAKE_(C|CXX)_COMPILER:|^CMAKE_CXX_FLAGS:' "$cache"
+          grep -qx 'CMAKE_C_COMPILER:[A-Z]*=/usr/bin/gcc-11' "$cache"
+          grep -qx 'CMAKE_CXX_COMPILER:[A-Z]*=/usr/bin/g++-11' "$cache"
+          grep -qx 'CMAKE_CXX_FLAGS:[A-Z]*=-DWEBGPU_SDK_PARENT_FLAGS_PROBE' "$cache"
 
       - name: Build
         run: cmake --build build --parallel

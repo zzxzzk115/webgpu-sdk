@@ -7,7 +7,9 @@
 #
 # Run in script mode by external/dawn/CMakeLists.txt:
 #   cmake -DDAWN_COMMIT=<sha> -DWORK_DIR=<dir> -DOUT_DIR=<dir> -DSTAMP_FILE=<file> -DGENERATOR=<name>
-#         -DMSVC_DEBUG_RUNTIME=ON|OFF -P build_dawn.cmake
+#         -DMSVC_DEBUG_RUNTIME=ON|OFF [-DGENERATOR_TOOLSET=<toolset>] [-D<toolchain variable>=<value>...]
+#         -P build_dawn.cmake
+# The toolchain variables are the parent build's compiler, flags and sysroot settings; see _toolchain_vars below.
 cmake_minimum_required(VERSION 3.22)
 
 foreach(_var DAWN_COMMIT WORK_DIR OUT_DIR STAMP_FILE GENERATOR MSVC_DEBUG_RUNTIME)
@@ -156,6 +158,18 @@ elseif (CMAKE_HOST_APPLE)
 	list(APPEND _options -DDAWN_ENABLE_METAL=ON -DDAWN_ENABLE_VULKAN=OFF)
 else()
 	list(APPEND _options -DDAWN_ENABLE_VULKAN=ON -DDAWN_USE_X11=ON -DDAWN_USE_WAYLAND=ON)
+endif()
+
+# The parent build's toolchain, as external/dawn/CMakeLists.txt passes it, so the library has the program's ABI.
+set(_toolchain_vars CMAKE_C_COMPILER CMAKE_CXX_COMPILER CMAKE_C_FLAGS CMAKE_CXX_FLAGS CMAKE_TOOLCHAIN_FILE
+	CMAKE_OSX_SYSROOT CMAKE_OSX_DEPLOYMENT_TARGET CMAKE_SYSROOT)
+foreach(_var ${_toolchain_vars})
+	if (DEFINED ${_var})
+		list(APPEND _options "-D${_var}=${${_var}}")
+	endif()
+endforeach()
+if (DEFINED GENERATOR_TOOLSET)
+	list(APPEND _options -T "${GENERATOR_TOOLSET}")
 endif()
 
 # Builds one variant and copies its library to lib/<NAME>.
