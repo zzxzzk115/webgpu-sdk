@@ -56,6 +56,9 @@ jobs:
             artifact_suffix: macosx
 
     runs-on: ${{ matrix.os }}
+    # The macOS Dawn build takes 13 to 20 minutes with a bounded job count; a stall stops there rather than at
+    # GitHub's 6-hour limit.
+    timeout-minutes: ${{ (matrix.backend == 'DAWN' && matrix.platform == 'macosx') && 120 || 360 }}
 
     steps:
       - uses: actions/checkout@v4
@@ -166,8 +169,10 @@ jobs:
           -DWEBGPU_BUILD_GLFW3WEBGPU=ON
           -DWEBGPU_BUILD_EXAMPLES=OFF
 
+      # An explicit job count: a bare --parallel gives Make an unlimited -j.
       - name: Build
-        run: cmake --build build --config Release --parallel
+        shell: bash
+        run: cmake --build build --config Release --parallel "$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo "${NUMBER_OF_PROCESSORS}")"
 
       - name: Regression check of the wgpu-native patches on WARP
         if: ${{ matrix.backend == 'WGPU' && matrix.platform == 'windows' }}

@@ -95,12 +95,12 @@ jobs:
       - name: Configure and build (patched, from source)
         run: |
           cmake -S . -B build $CONFIGURE_ARGS -DWEBGPU_BUILD_FROM_SOURCE=ON
-          cmake --build build --config Release --parallel
+          cmake --build build --config Release --parallel "$(getconf _NPROCESSORS_ONLN)"
 
       - name: Configure and build (unpatched upstream release)
         run: |
           cmake -S . -B build-upstream $CONFIGURE_ARGS -DWEBGPU_BUILD_FROM_SOURCE=OFF
-          cmake --build build-upstream --config Release --parallel
+          cmake --build build-upstream --config Release --parallel "$(getconf _NPROCESSORS_ONLN)"
 
       - name: Compare exported symbols with the upstream release
         run: >
@@ -140,12 +140,12 @@ jobs:
           cmake -S . -B build $CONFIGURE_ARGS -DWEBGPU_BUILD_FROM_SOURCE=ON -DWGPU_NATIVE_DIST_DIR="$PWD/wgpu-native-dist" \
             | tee configure.log
           grep -q "wgpu-native: reusing the source build" configure.log
-          cmake --build build --config Release --parallel
+          cmake --build build --config Release --parallel "$(getconf _NPROCESSORS_ONLN)"
 
       - name: Configure and build (unpatched upstream release)
         run: |
           cmake -S . -B build-upstream $CONFIGURE_ARGS -DWEBGPU_BUILD_FROM_SOURCE=OFF
-          cmake --build build-upstream --config Release --parallel
+          cmake --build build-upstream --config Release --parallel "$(getconf _NPROCESSORS_ONLN)"
 
       - name: Compare exported symbols with the upstream release
         run: >

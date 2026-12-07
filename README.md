@@ -174,7 +174,10 @@ same `wgpu*` symbols as the upstream release:
 - `.github/workflows/build_wgpu_native_source.yaml`
 
 Dawn source build: builds Dawn on Windows (`/MT` and `/MTd`), Linux and macOS (arm64 and x86_64), and runs
-`tests/dawn/smoke.cpp`: on D3D12 (WARP) on Windows, Vulkan on Mesa's lavapipe on Linux, and Metal on macOS:
+`tests/dawn/smoke.cpp` on each runner's adapter, none of them a hardware GPU:
+- Windows: D3D12 on WARP (`Microsoft Basic Render Driver`);
+- Linux: Vulkan on Mesa's lavapipe (`llvmpipe`);
+- macOS: Metal on the virtual machine's `Apple Paravirtual device`.
 
 - `.github/workflows/build_dawn.yaml`
 

@@ -170,9 +170,13 @@ function(build_variant NAME BUILD_TYPE)
 		# No debug information: the libraries stay a third of the size, and nobody steps into Dawn.
 		-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=
 		${_options} ${ARGN})
-	message(STATUS "Dawn: building ${NAME}")
+	# An explicit job count: without one, `--parallel` gives Make a bare -j, which starts every compile at once
+	# (CMake Source/cmGlobalUnixMakefileGenerator3.cxx), and Dawn's hundreds of compiles then swap a small machine
+	# for hours.
+	cmake_host_system_information(RESULT _jobs QUERY NUMBER_OF_LOGICAL_CORES)
+	message(STATUS "Dawn: building ${NAME} with ${_jobs} jobs")
 	run_checked("building Dawn (${NAME})" "${WORK_DIR}"
-		"${CMAKE_COMMAND}" --build "${_build}" --config "${BUILD_TYPE}" --parallel)
+		"${CMAKE_COMMAND}" --build "${_build}" --config "${BUILD_TYPE}" --parallel ${_jobs})
 	run_checked("installing Dawn (${NAME})" "${WORK_DIR}"
 		"${CMAKE_COMMAND}" --install "${_build}" --config "${BUILD_TYPE}")
 	if (CMAKE_HOST_WIN32)
