@@ -134,6 +134,10 @@ set(_options
 	-DTINT_BUILD_SPV_READER=OFF
 	# D3D12 compiles HLSL with FXC; DXC would add dxcompiler.dll to every program.
 	-DDAWN_USE_BUILT_DXC=OFF
+	# No C++20 module of the C++ wrapper; the library is used through the C API. Dawn's own check
+	# (src/cmake/DawnCompilerChecks.cmake:55-79) passes with GCC 11, which compiles `export module` under -fmodules-ts,
+	# but CMake cannot scan GCC 11's modules and stops at generate time on the dawncpp_module target.
+	-DDAWN_SUPPORTS_CXX_MODULES=OFF
 )
 if (CMAKE_HOST_WIN32)
 	list(APPEND _options -DDAWN_ENABLE_D3D12=ON -DDAWN_ENABLE_VULKAN=ON)
