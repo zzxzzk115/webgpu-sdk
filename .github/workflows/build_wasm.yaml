@@ -37,4 +37,4 @@ jobs:
           -DWEBGPU_BUILD_EXAMPLES=ON
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release --parallel "$(getconf _NPROCESSORS_ONLN)"

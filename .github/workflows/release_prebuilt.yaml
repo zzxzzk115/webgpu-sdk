@@ -35,8 +35,30 @@ jobs:
             platform: wasm
             backend: EMDAWNWEBGPU
             artifact_suffix: wasm-wasm32
+          # Dawn, built from source (external/dawn). Separate assets (webgpu-sdk-dawn-prebuilt-*) beside the wgpu-native
+          # ones, which stay as they are until the wgpu-native option is removed.
+          - os: windows-latest
+            platform: windows
+            backend: DAWN
+            artifact_suffix: windows-x64
+          # Ubuntu 22.04: the library needs glibc 2.35 or later.
+          - os: ubuntu-22.04
+            platform: linux
+            backend: DAWN
+            artifact_suffix: linux-x86_64
+          - os: macos-latest
+            platform: macosx
+            backend: DAWN
+            artifact_suffix: macosx
+          - os: macos-15-intel
+            platform: macosx
+            backend: DAWN
+            artifact_suffix: macosx
 
     runs-on: ${{ matrix.os }}
+    # The macOS Dawn build takes 13 to 20 minutes with a bounded job count; a stall stops there rather than at
+    # GitHub's 6-hour limit.
+    timeout-minutes: ${{ (matrix.backend == 'DAWN' && matrix.platform == 'macosx') && 120 || 360 }}
 
     steps:
       - uses: actions/checkout@v4
@@ -68,25 +90,25 @@ jobs:
           echo "suffix=${suffix}" >> "${GITHUB_OUTPUT}"
 
       - name: Install Linux Dependencies
-        if: ${{ matrix.os == 'ubuntu-latest' }}
+        if: ${{ matrix.platform == 'linux' || matrix.platform == 'wasm' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             build-essential cmake git clang ninja-build python3 \
-            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libx11-dev libx11-xcb-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
             libwayland-dev wayland-protocols libxkbcommon-dev
 
       # The desktop packages carry wgpu-native built from source with webgpu-sdk's patches
       # (external/wgpu-native/patch), not the upstream release, which lacks them.
       - name: Install Rust
-        if: ${{ matrix.platform == 'windows' || matrix.platform == 'macosx' }}
+        if: ${{ matrix.backend == 'WGPU' && (matrix.platform == 'windows' || matrix.platform == 'macosx') }}
         shell: bash
         run: rustup toolchain install "$(cat external/wgpu-native/rust-toolchain.txt)" --profile minimal
 
       # As upstream does, the Linux library is built in manylinux_2_28 so it needs no newer glibc than 2.28; the
       # configure below reuses it.
       - name: Build wgpu-native in manylinux_2_28
-        if: ${{ matrix.platform == 'linux' }}
+        if: ${{ matrix.backend == 'WGPU' && matrix.platform == 'linux' }}
         run: |
           docker run --rm -v "$PWD:/src" -w /src quay.io/pypa/manylinux_2_28_x86_64 bash -c '
             set -euo pipefail
@@ -104,8 +126,8 @@ jobs:
               -DWGPU_NATIVE_DIST_DIR=/src/wgpu-native-dist
           '
 
-      - name: Configure (Desktop)
-        if: ${{ matrix.platform != 'wasm' }}
+      - name: Configure (wgpu-native)
+        if: ${{ matrix.backend == 'WGPU' }}
         shell: bash
         run: |
           cmake -S . -B build \
@@ -121,6 +143,22 @@ jobs:
             grep -q "wgpu-native: reusing the source build" configure.log
           fi
 
+      # On Windows the package carries webgpu_dawn.lib (/MT) and webgpu_dawnd.lib (/MTd).
+      - name: Configure (Dawn)
+        if: ${{ matrix.backend == 'DAWN' }}
+        shell: bash
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded \
+            -DWEBGPU_BACKEND=DAWN \
+            -DWEBGPU_BUILD_FROM_SOURCE=ON \
+            -DWEBGPU_LINK_TYPE=STATIC \
+            -DWEBGPU_DAWN_MSVC_DEBUG_RUNTIME=ON \
+            -DWEBGPU_BUILD_GLFW3WEBGPU=ON \
+            -DWEBGPU_BUILD_EXAMPLES=OFF \
+            -DWEBGPU_BUILD_TESTS=ON
+
       - name: Configure (WASM)
         if: ${{ matrix.platform == 'wasm' }}
         run: >
@@ -131,12 +169,20 @@ jobs:
           -DWEBGPU_BUILD_GLFW3WEBGPU=ON
           -DWEBGPU_BUILD_EXAMPLES=OFF
 
+      # An explicit job count: a bare --parallel gives Make an unlimited -j.
       - name: Build
-        run: cmake --build build --config Release --parallel
+        shell: bash
+        run: cmake --build build --config Release --parallel "$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo "${NUMBER_OF_PROCESSORS}")"
 
       - name: Regression check of the wgpu-native patches on WARP
-        if: ${{ matrix.platform == 'windows' }}
+        if: ${{ matrix.backend == 'WGPU' && matrix.platform == 'windows' }}
         run: build/tests/Release/wgpu_rows_per_image_3d.exe dx12 warp
+
+      - name: Dawn smoke check on D3D12 (/MT and /MTd)
+        if: ${{ matrix.backend == 'DAWN' && matrix.platform == 'windows' }}
+        run: |
+          build/tests/Release/dawn_smoke.exe d3d12
+          build/tests/Release/dawn_smoke_mtd.exe d3d12
 
       - name: Install Bundle
         run: cmake --install build --config Release --prefix prebuilt/install
@@ -147,7 +193,12 @@ jobs:
           set -euo pipefail
           VERSION="${{ github.event.release.tag_name || inputs.tag }}"
           SUFFIX="${{ steps.artifact_meta.outputs.suffix }}"
-          STAGE="prebuilt/webgpu-sdk-prebuilt-${VERSION}-${SUFFIX}"
+          if [ "${{ matrix.backend }}" = "DAWN" ]; then
+            NAME="webgpu-sdk-dawn-prebuilt-${VERSION}-${SUFFIX}"
+          else
+            NAME="webgpu-sdk-prebuilt-${VERSION}-${SUFFIX}"
+          fi
+          STAGE="prebuilt/${NAME}"
 
           cmake -E rm -rf "${STAGE}"
           cmake -E make_directory "${STAGE}"
@@ -155,12 +206,12 @@ jobs:
           cmake -E copy LICENSE "${STAGE}/LICENSE"
           cmake -E copy README.md "${STAGE}/README.md"
 
-          cmake -E tar cfv "prebuilt/webgpu-sdk-prebuilt-${VERSION}-${SUFFIX}.zip" --format=zip "${STAGE}"
+          cmake -E tar cfv "prebuilt/${NAME}.zip" --format=zip "${STAGE}"
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: prebuilt-${{ steps.artifact_meta.outputs.suffix }}
+          name: prebuilt-${{ matrix.backend }}-${{ steps.artifact_meta.outputs.suffix }}
           path: prebuilt/*.zip
 
   upload-release-assets:

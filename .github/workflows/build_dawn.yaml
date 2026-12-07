@@ -1,0 +1,126 @@
+name: Build Dawn
+
+# Dawn built from source (external/dawn, cmake/build_dawn.cmake) as one static library, then tests/dawn/smoke.cpp on a
+# software or CI adapter: D3D12 on Windows, Vulkan on Mesa's lavapipe on Linux, Metal on macOS.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # /MT and /MTd libraries, as the release package carries.
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          -DWEBGPU_BACKEND=DAWN
+          -DWEBGPU_BUILD_FROM_SOURCE=ON
+          -DWEBGPU_LINK_TYPE=STATIC
+          -DWEBGPU_DAWN_MSVC_DEBUG_RUNTIME=ON
+          -DWEBGPU_BUILD_GLFW3WEBGPU=ON
+          -DWEBGPU_BUILD_EXAMPLES=OFF
+          -DWEBGPU_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Smoke check on D3D12 (/MT)
+        run: build/tests/Release/dawn_smoke.exe d3d12
+
+      - name: Smoke check on D3D12 (/MTd)
+        run: build/tests/Release/dawn_smoke_mtd.exe d3d12
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake git ninja-build python3 \
+            libx11-dev libx11-xcb-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev wayland-protocols libxkbcommon-dev \
+            libvulkan1 mesa-vulkan-drivers
+
+      - name: Select the lavapipe ICD
+        run: |
+          set -euo pipefail
+          mapfile -t icds < <(dpkg -L mesa-vulkan-drivers | grep -E '/lvp_icd(\.[^/]*)?\.json$')
+          echo "lavapipe ICDs: ${icds[*]}"
+          echo "VK_ICD_FILENAMES=${icds[0]}" >> "$GITHUB_ENV"
+
+      # The compiler is the default GCC 11 named by another path than the /usr/bin/c++ CMake finds itself, and the
+      # flag is a macro nothing uses, so the check below can tell whether the Dawn build received them.
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=/usr/bin/gcc-11
+          -DCMAKE_CXX_COMPILER=/usr/bin/g++-11
+          -DCMAKE_CXX_FLAGS=-DWEBGPU_SDK_PARENT_FLAGS_PROBE
+          -DWEBGPU_BACKEND=DAWN
+          -DWEBGPU_BUILD_FROM_SOURCE=ON
+          -DWEBGPU_LINK_TYPE=STATIC
+          -DWEBGPU_BUILD_GLFW3WEBGPU=ON
+          -DWEBGPU_BUILD_EXAMPLES=OFF
+          -DWEBGPU_BUILD_TESTS=ON
+
+      - name: Check that the Dawn build used the parent's compiler and flags
+        run: |
+          set -euo pipefail
+          cache=build/dawn-src/build-webgpu_dawn/CMakeCache.txt
+          grep -E '^CMAKE_(C|CXX)_COMPILER:|^CMAKE_CXX_FLAGS:' "$cache"
+          grep -qx 'CMAKE_C_COMPILER:[A-Z]*=/usr/bin/gcc-11' "$cache"
+          grep -qx 'CMAKE_CXX_COMPILER:[A-Z]*=/usr/bin/g++-11' "$cache"
+          grep -qx 'CMAKE_CXX_FLAGS:[A-Z]*=-DWEBGPU_SDK_PARENT_FLAGS_PROBE' "$cache"
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Smoke check on Vulkan (lavapipe)
+        run: build/tests/dawn_smoke vulkan
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    # The Dawn build takes 13 to 20 minutes on these runners with a bounded job count; a stall stops here rather than
+    # at GitHub's 6-hour limit.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DWEBGPU_BACKEND=DAWN
+          -DWEBGPU_BUILD_FROM_SOURCE=ON
+          -DWEBGPU_LINK_TYPE=STATIC
+          -DWEBGPU_BUILD_GLFW3WEBGPU=ON
+          -DWEBGPU_BUILD_EXAMPLES=OFF
+          -DWEBGPU_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --parallel "$(getconf _NPROCESSORS_ONLN)"
+
+      - name: Smoke check on Metal
+        run: build/tests/dawn_smoke metal
