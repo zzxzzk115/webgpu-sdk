@@ -110,7 +110,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel]
+        # macos-15 (arm64) and macos-15-intel (x86_64): the objects take the image SDK's macOS as their minimum, which
+        # the check below holds at 15.0.
+        os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     # The Dawn build takes 13 to 20 minutes on these runners with a bounded job count; a stall stops here rather than
     # at GitHub's 6-hour limit.
@@ -137,11 +139,21 @@ jobs:
       - name: Smoke check on Metal
         run: build/tests/dawn_smoke metal
 
-      # The lowest macOS the library's objects run on (LC_BUILD_VERSION minos), and the compiler that built them.
-      # Reported only; the build does not set CMAKE_OSX_DEPLOYMENT_TARGET.
-      - name: Report the library's minimum macOS version
+      # Every object's lowest macOS (LC_BUILD_VERSION minos) must be 15.0. The build does not set
+      # CMAKE_OSX_DEPLOYMENT_TARGET, so the minimum comes from the image's SDK.
+      - name: Check that the library runs on macOS 15.0
         run: |
           set -euo pipefail
+          lib=build/dawn-dist/lib/libwebgpu_dawn.a
           sed -n 's/^set(CMAKE_CXX_COMPILER_VERSION "\(.*\)")$/AppleClang \1/p' build/dawn-src/build-webgpu_dawn/CMakeFiles/*/CMakeCXXCompiler.cmake
           xcodebuild -version
-          otool -l build/dawn-dist/lib/libwebgpu_dawn.a | awk '$1 == "minos" { print "minos", $2 }' | sort | uniq -c
+          echo "uname -m: $(uname -m)"
+          lipo -info "$lib"
+          objects=$(ar t "$lib" | grep -c '\.o$')
+          otool -l "$lib" | awk -v objects="$objects" '
+            $1 == "minos" { minos[$2]++ }
+            END {
+              for (v in minos) print minos[v], "objects at minos", v
+              print objects, "objects"
+              exit !(objects > 0 && minos["15.0"] == objects && length(minos) == 1)
+            }'

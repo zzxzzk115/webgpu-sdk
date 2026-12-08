@@ -47,7 +47,8 @@ jobs:
             platform: linux
             backend: DAWN
             artifact_suffix: linux-x86_64
-          - os: macos-latest
+          # macos-15 (arm64) and macos-15-intel (x86_64): the library needs macOS 15.0 or later.
+          - os: macos-15
             platform: macosx
             backend: DAWN
             artifact_suffix: macosx
@@ -189,6 +190,25 @@ jobs:
             echo "$file: MSVC $version"
             [[ "$version" == 19.4* ]]
           done
+
+      # Every object's lowest macOS (LC_BUILD_VERSION minos) must be 15.0, as in build_dawn.yaml.
+      - name: Check that the Dawn library runs on macOS 15.0
+        if: ${{ matrix.backend == 'DAWN' && matrix.platform == 'macosx' }}
+        run: |
+          set -euo pipefail
+          lib=build/dawn-dist/lib/libwebgpu_dawn.a
+          sed -n 's/^set(CMAKE_CXX_COMPILER_VERSION "\(.*\)")$/AppleClang \1/p' build/dawn-src/build-webgpu_dawn/CMakeFiles/*/CMakeCXXCompiler.cmake
+          xcodebuild -version
+          echo "uname -m: $(uname -m)"
+          lipo -info "$lib"
+          objects=$(ar t "$lib" | grep -c '\.o$')
+          otool -l "$lib" | awk -v objects="$objects" '
+            $1 == "minos" { minos[$2]++ }
+            END {
+              for (v in minos) print minos[v], "objects at minos", v
+              print objects, "objects"
+              exit !(objects > 0 && minos["15.0"] == objects && length(minos) == 1)
+            }'
 
       - name: Dawn smoke check on D3D12 (/MT and /MTd)
         if: ${{ matrix.backend == 'DAWN' && matrix.platform == 'windows' }}

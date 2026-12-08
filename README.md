@@ -142,6 +142,9 @@ Programs that link the library:
     or later.
 - **Linux:** link `pthread` and `dl`. The release library is built on Ubuntu 22.04 and needs glibc 2.35 or later.
 - **macOS:** link the Cocoa, IOKit, Foundation, IOSurface, QuartzCore and Metal frameworks.
+  - The release libraries are built on the `macos-15` (arm64) and `macos-15-intel` (x86_64) images and need
+    macOS 15.0 or later, which CI checks on every object. The build does not set a deployment target, so the minimum
+    follows the image's SDK. v0.2.0's arm64 library was built on macOS 26 and needs macOS 26.0 or later.
 - **Everywhere:** `d3d12.dll`, `dxgi.dll`, `d3dcompiler_47.dll`, `vulkan-1.dll` and `libvulkan.so.1` are loaded at
   run time and are not linked.
 
