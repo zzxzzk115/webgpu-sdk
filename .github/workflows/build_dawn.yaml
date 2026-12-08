@@ -143,5 +143,5 @@ jobs:
         run: |
           set -euo pipefail
           sed -n 's/^set(CMAKE_CXX_COMPILER_VERSION "\(.*\)")$/AppleClang \1/p' build/dawn-src/build-webgpu_dawn/CMakeFiles/*/CMakeCXXCompiler.cmake
-          xcodebuild -version | head -1
+          xcodebuild -version
           otool -l build/dawn-dist/lib/libwebgpu_dawn.a | awk '$1 == "minos" { print "minos", $2 }' | sort | uniq -c

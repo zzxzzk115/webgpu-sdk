@@ -136,6 +136,10 @@ Programs that link the library:
 - **Windows:** need Windows 10 or later. Dawn links `onecore_apiset`, whose imports go through the
   `api-ms-win-core-*` API sets. Also link `user32` and `dxguid`, and use the `/MT` or `/MTd` runtime that matches
   `webgpu_dawn.lib` or `webgpu_dawnd.lib`.
+  - The release library is built on the `windows-2022` image with MSVC 19.44.35230 (Visual Studio 2022 17.14), which
+    CI checks. A static library links only with an MSVC no older than the one that built it, so programs need
+    Visual Studio 2022 17.14 or later. v0.2.0's library was built with MSVC 19.52 (Visual Studio 2026) and needs that
+    or later.
 - **Linux:** link `pthread` and `dl`. The release library is built on Ubuntu 22.04 and needs glibc 2.35 or later.
 - **macOS:** link the Cocoa, IOKit, Foundation, IOSurface, QuartzCore and Metal frameworks.
 - **Everywhere:** `d3d12.dll`, `dxgi.dll`, `d3dcompiler_47.dll`, `vulkan-1.dll` and `libvulkan.so.1` are loaded at
